@@ -53,6 +53,19 @@ function layout() {
     }
   }
   if (document.documentElement.scrollWidth > innerWidth) out.push(`sideways scroll ${document.documentElement.scrollWidth}px`);
+  // Text contrast against the nearest solid background (WCAG AA).
+  const rgb = (c) => c.match(/[\d.]+/g).map(Number);
+  const lum = (c) => c.slice(0, 3).map((v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
+  for (const el of document.querySelectorAll('body *')) {
+    if (!vis(el) || el.closest('svg') || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+    let b = el; let bg;
+    while (b) { const c = rgb(getComputedStyle(b).backgroundColor); if (c.length < 4 || c[3] > 0.9) { bg = c; break; } b = b.parentElement; }
+    const st = getComputedStyle(el);
+    const [x, y] = [lum(rgb(st.color)), lum(bg || [255, 255, 255])].sort((p, q) => q - p);
+    const ratio = (x + 0.05) / (y + 0.05);
+    const large = parseFloat(st.fontSize) >= 24 || (parseFloat(st.fontSize) >= 18.66 && +st.fontWeight >= 700);
+    if (ratio < (large ? 3 : 4.5)) out.push(`contrast ${ratio.toFixed(2)} "${el.textContent.trim().slice(0, 30)}"`);
+  }
   const inner = (el) => el.getBoundingClientRect();
   const marks = [...document.querySelectorAll('.marker')];
   marks.forEach((a, i) => {
@@ -157,11 +170,35 @@ function layout() {
     await page.close();
   }
 
+  // Without JavaScript every link and all map evidence must still be readable.
+  const plain = await browser.newPage({ javaScriptEnabled: false, viewport: { width: 390, height: 900 } });
+  await plain.goto(base + '/');
+  if (!await plain.isVisible('#nav a')) fail('no-js', 'navigation hidden');
+  const shownWithout = await plain.locator('[data-evidence]:visible').count();
+  if (shownWithout !== await plain.locator('[data-evidence]').count()) fail('no-js', 'evidence hidden');
+  await plain.close();
+
+  // Weight and layout shift per page, on a local server (not a field measurement).
+  const weights = [];
+  for (const route of routes) {
+    const p = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    let bytes = 0; const done = [];
+    p.on('response', (r) => done.push(r.body().then((b) => { bytes += b.length; }).catch(() => {})));
+    await p.addInitScript(() => { window.cls = 0; new PerformanceObserver((l) => l.getEntries().forEach((e) => { if (!e.hadRecentInput) window.cls += e.value; })).observe({ type: 'layout-shift', buffered: true }); });
+    await p.goto(base + route, { waitUntil: 'networkidle' });
+    await Promise.all(done);
+    const cls = await p.evaluate(() => window.cls);
+    weights.push(`${route} ${Math.round(bytes / 1024)}KB shift ${cls.toFixed(3)}`);
+    if (bytes > 500 * 1024) fail(route, `page weight ${bytes}`);
+    if (cls > 0.1) fail(route, `layout shift ${cls}`);
+    await p.close();
+  }
+
   const page = await browser.newPage();
   for (const href of links) { const r = await page.request.get(base + href); if (r.status() !== 200) fail('link', `${href} ${r.status()}`); }
   for (const asset of ['/sitemap.xml', '/robots.txt']) { const r = await page.request.get(base + asset); if (r.status() !== 200) fail(asset, r.status()); }
   await browser.close();
-  console.log(`Pages: ${all.join(' ')}\nWidths: 1440 1024 390\nInternal links: ${[...links].join(' ')}\nExternal links: ${[...external].join(' ')}\nLongest animation: ${longest}ms`);
+  console.log(`Pages: ${all.join(' ')}\nWidths: 1440 1024 390\nInternal links: ${[...links].join(' ')}\nExternal links: ${[...external].join(' ')}\nLongest animation: ${longest}ms\nWeight: ${weights.join(', ')}`);
   console.log(fails.length ? `FAIL (${fails.length})\n${[...new Set(fails)].join('\n')}` : 'PASS');
   process.exit(fails.length ? 1 : 0);
 })();
