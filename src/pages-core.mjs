@@ -126,7 +126,7 @@ const missing = `<section class="page-head"><div class="shell">
 </div></section>`;
 
 export default [
-  { path: '/', file: 'index.html', title: 'International recruitment for employers | Golden Pipit Recruiting', description: 'Hire across markets and work with one team. Golden Pipit Recruiting supports employers from brief to offer, with bases in Kenya and the United States.', body: home.replace('HOME_PROOF_LINK', '') },
+  { path: '/', file: 'index.html', title: 'International recruitment for employers | Golden Pipit Recruiting', description: 'Hire across markets and work with one team. Golden Pipit Recruiting supports employers from brief to offer, with bases in Kenya and the United States.', body: home.replace('HOME_PROOF_LINK', arrowLink('/client-results/', 'Read the Gratia case')) },
   { path: '/hire-talent/', file: 'hire-talent/index.html', title: 'Hire talent: how our search works | Golden Pipit Recruiting', description: 'Specialist roles, volume hiring and senior appointments. See how a Golden Pipit search runs from brief to offer.', body: hire },
   { path: '/contact/', file: 'contact/index.html', title: 'Discuss a hire | Contact Golden Pipit Recruiting', description: 'Tell Golden Pipit Recruiting who you need to hire. Send a short employer enquiry or email the team.', body: contact },
   { path: '/thanks/', file: 'thanks/index.html', index: false, title: 'Enquiry received | Golden Pipit Recruiting', description: 'Your enquiry has been received.', body: thanks },
